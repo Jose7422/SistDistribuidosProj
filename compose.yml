@@ -1,0 +1,26 @@
+version: '3.8'
+
+services:
+  servico-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: main_api  # Alvo definido no Dockerfile
+    container_name: node_api_principal
+    ports:
+      - "3000:3000"  # Aceda aos endpoints em http://localhost:3000
+    environment:
+      - NODE_ENV=production
+    restart: always
+
+  servico-catalog:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: catalog  # Alvo definido no Dockerfile
+    container_name: node_catalog
+    ports:
+      - "3010:3010"  # Aceda aos endpoints em http://localhost:4000
+    environment:
+      - NODE_ENV=production
+    restart: always
