@@ -5,22 +5,42 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-      target: main_api  # Alvo definido no Dockerfile
+      target: main_api
     container_name: node_api_principal
     ports:
-      - "3000:3000"  # Aceda aos endpoints em http://localhost:3000
+      - "3000:3000"
     environment:
       - NODE_ENV=production
+    depends_on:
+      - servico-catalog
     restart: always
 
   servico-catalog:
     build:
       context: .
       dockerfile: Dockerfile
-      target: catalog  # Alvo definido no Dockerfile
+      target: catalog
     container_name: node_catalog
     ports:
-      - "3010:3010"  # Aceda aos endpoints em http://localhost:4000
+      - "3010:3010"
     environment:
       - NODE_ENV=production
+    restart: always
+
+  prometheus:
+    image: prom/prometheus:v2.45.0
+    container_name: prometheus_service
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+    restart: always
+
+  grafana:
+    image: grafana/grafana:10.0.0
+    container_name: grafana_service
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
     restart: always
