@@ -40,7 +40,13 @@ services:
     image: grafana/grafana:10.0.0
     container_name: grafana_service
     ports:
-      - "3000:3000"
+      - "3001:3000"
     depends_on:
       - prometheus
     restart: always
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/datasource-prometheus.yaml:/etc/grafana/provisioning/datasources/prometheus.yaml:ro
+
+volumes:
+  grafana_data:      
