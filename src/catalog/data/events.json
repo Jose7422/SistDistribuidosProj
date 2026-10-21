@@ -1,0 +1,14 @@
+[
+  {
+    "id": 1,
+    "title": "Concierto de Rock",
+    "venue": "Estadio Municipal",
+    "price": 45.0
+  },
+  {
+    "id": 2,
+    "title": "Festival de Jazz",
+    "venue": "Teatro Principal",
+    "price": 30.0
+  }
+]
