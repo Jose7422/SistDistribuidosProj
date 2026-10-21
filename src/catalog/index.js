@@ -1,4 +1,6 @@
 const express = require("express");
+const fs = require("fs");
+const path = require("path");
 
 const app = express();
 const port = parseInt(process.env.PORT ?? "3010", 10);
@@ -50,8 +52,34 @@ app.get("/metrics", async (_req, res) => {
   res.end(await register.metrics());
 });
 
-app.get("/catalog", (req, res) => {
-  res.json({ message: "Hello World" });
+// --- FUNCIÓN AUXILIAR PARA LEER EL JSON ---
+const getEventsData = () => {
+  try {
+    const filePath = path.join(__dirname, "data", "events.json");
+    const rawData = fs.readFileSync(filePath, "utf-8");
+    return JSON.parse(rawData);
+  } catch (error) {
+    return [];
+  }
+};
+
+// --- ENDPOINT 1: GET /events (Devuelve todos los eventos) ---
+app.get("/events", (req, res) => {
+  const events = getEventsData();
+  res.status(200).json(events);
+});
+
+// --- ENDPOINT 2: GET /events/{id} (Devuelve los detalles de un evento específico)[cite: 3] ---
+app.get("/events/:id", (req, res) => {
+  const eventId = parseInt(req.params.id, 10);
+  const events = getEventsData();
+  const event = events.find(e => e.id === eventId);
+
+  if (event) {
+    res.status(200).json(event);
+  } else {
+    res.status(404).json({ error: "Evento no encontrado" });
+  }
 });
 
 app.listen(port, () => {
