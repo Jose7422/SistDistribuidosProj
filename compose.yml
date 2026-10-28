@@ -81,6 +81,23 @@ services:
       rabbitmq:
         condition: service_healthy
     restart: always
+    
+  servico-notification:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: notification
+    container_name: node_notification
+    ports:
+      - "3030:3030"
+    environment:
+      NODE_ENV: production
+      PORT: 3030
+      RABBITMQ_URL: amqp://order_user:order_password@rabbitmq:5672
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: always
       
 volumes:
   grafana_data:      
