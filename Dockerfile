@@ -29,10 +29,9 @@ EXPOSE 3020
 CMD ["node", "index.js"]
 
 # --- Etapa Notification ---
-FROM node:18-alpine AS notification
-WORKDIR /app
+FROM base AS notification
 COPY src/notification/package*.json ./
-RUN npm install
+RUN npm install --only=production
 COPY src/notification/ ./
 EXPOSE 3030
 CMD ["node", "index.js"]
