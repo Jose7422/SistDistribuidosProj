@@ -11,8 +11,10 @@ services:
       - "3000:3000"
     environment:
       - NODE_ENV=production
+      - ORDER_SERVICE_URL=http://servico-order:3020
     depends_on:
       - servico-catalog
+      - servico-order
     restart: always
 
   servico-catalog:
@@ -48,5 +50,38 @@ services:
       - grafana_data:/var/lib/grafana
       - ./grafana/datasource-prometheus.yaml:/etc/grafana/provisioning/datasources/prometheus.yaml:ro
 
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq_service
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: order_user
+      RABBITMQ_DEFAULT_PASS: order_password
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: always
+
+  servico-order:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: order
+    ports:
+      - "3020:3020"
+    environment:
+      NODE_ENV: production
+      PORT: 3020
+      RABBITMQ_URL: amqp://order_user:order_password@rabbitmq:5672
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: always
+      
 volumes:
   grafana_data:      
+  rabbitmq_data:      

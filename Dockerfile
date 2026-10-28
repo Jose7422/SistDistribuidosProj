@@ -19,3 +19,11 @@ RUN npm install --only=production
 COPY src/catalog/ .
 EXPOSE 3010
 CMD ["node", "index.js"]
+
+# --- ETAPA APP 3 ---
+FROM base AS order
+COPY src/order/package*.json ./
+RUN npm install --only=production
+COPY src/order/ .
+EXPOSE 3020
+CMD ["node", "index.js"]
