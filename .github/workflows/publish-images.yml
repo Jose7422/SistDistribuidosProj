@@ -3,7 +3,7 @@ name: Build and publish images
 on:
   push:
     branches:
-      - https://github.com/Jose7422/SistDistribuidosProj
+      - main
     paths-ignore:
       - "k8/**"
 
