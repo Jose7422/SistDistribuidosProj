@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: main-api
-        image: main_api:latest
+        image: ghcr.io/jose7422/sistdistribuidosproj/main_api:dadda9e48c55ab07e2239f1409fdbdebc1bc2665
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 3000
