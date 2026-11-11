@@ -21,3 +21,8 @@ scrape_configs:
     metrics_path: /metrics
     static_configs:
       - targets: ["servico-notification:3030"]
+
+  - job_name: "cadvisor"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["cadvisor:8080"]
