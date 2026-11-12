@@ -87,7 +87,7 @@ jobs:
           image_tag = os.environ["IMAGE_TAG"]
 
           updates = {
-              "k8/main-api.yaml": "main_api",
+              "k8/main-api.yaml": "main-api",
               "k8/catalog.yaml": "catalog",
               "k8/order.yaml": "order",
               "k8/notification.yaml": "notification",
