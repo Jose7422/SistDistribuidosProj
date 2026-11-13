@@ -80,7 +80,7 @@ async function startServer() {
   });
 
   app.get("/api", (req, res) => {
-    res.json({ message: "Hello World (Alteração aqui para testar pipeline) - TicketMEI con Redis Rate Limiter" });
+    res.json({ message: "estoy haciendo la prueba de CD/CI" });
   });
 
   app.post("/orders", async (req, res) => {
