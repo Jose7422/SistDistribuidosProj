@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: order
-        image: ghcr.io/jose7422/sistdistribuidosproj/order:4f85be53b3271d02f841a89e983583c6024c5304
+        image: ghcr.io/jose7422/sistdistribuidosproj/order:4865b9d5fa1654aa01df66a2e5fed30c8db43931
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 3020
