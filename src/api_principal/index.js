@@ -80,7 +80,7 @@ async function startServer() {
   });
 
   app.get("/api", (req, res) => {
-    res.json({ message: "estoy haciendo la prueba de CD/CI" });
+    res.json({ message: "Mensagem alterada" });
   });
 
   app.post("/orders", async (req, res) => {
