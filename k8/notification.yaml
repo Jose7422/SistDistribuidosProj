@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: notification
-        image: ghcr.io/jose7422/sistdistribuidosproj/notification:449c6103b2ef3fb9417f22a59786ff907bc01ca7
+        image: ghcr.io/jose7422/sistdistribuidosproj/notification:4f85be53b3271d02f841a89e983583c6024c5304
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 3030
