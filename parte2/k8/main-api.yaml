@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: main-api
+  labels:
+    app: main-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: main-api
+  template:
+    metadata:
+      labels:
+        app: main-api
+    spec:
+      containers:
+      - name: main-api
+        image: ghcr.io/jose7422/sistdistribuidosproj/main-api:4865b9d5fa1654aa01df66a2e5fed30c8db43931
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 3000
+        env:
+        - name: PORT
+          value: "3000"
+        - name: NODE_ENV
+          value: "production"
+        - name: ORDER_SERVICE_URL
+          value: "http://order-service:3020"
+        - name: REDIS_URL
+          value: "redis://redis-service:6379"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: main-api
+spec:
+  selector:
+    app: main-api
+  ports:
+  - port: 3000
+    targetPort: 3000
+  type: LoadBalancer
