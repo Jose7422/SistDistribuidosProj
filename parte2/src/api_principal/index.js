@@ -12,6 +12,8 @@ client.collectDefaultMetrics({ register });
 
 const orderServiceUrl =
   process.env.ORDER_SERVICE_URL ?? "http://order-service:3020";
+const catalogServiceUrl =
+  process.env.CATALOG_SERVICE_URL ?? "http://catalog-service:3010";
 
 const requests = new client.Counter({
   name: "http_requests_total",
@@ -28,10 +30,20 @@ const duration = new client.Histogram({
   registers: [register],
 });
 
+async function forwardJsonResponse(upstreamResponse, res) {
+  const responseBody = await upstreamResponse.text();
+  const contentType = upstreamResponse.headers.get("content-type");
+
+  if (contentType) {
+    res.set("content-type", contentType);
+  }
+
+  return res.status(upstreamResponse.status).send(responseBody);
+}
+
 async function startServer() {
-  // --- CONFIGURACIÓN DE REDIS Y RATE LIMITER ---
   const redisClient = createClient({
-    url: process.env.REDIS_URL || "redis://redis-service:6379"
+    url: process.env.REDIS_URL || "redis://redis-service:6379",
   });
 
   redisClient.on("error", (err) => console.error("Error en Redis Client", err));
@@ -41,15 +53,16 @@ async function startServer() {
     store: new RedisStore({
       sendCommand: (...args) => redisClient.sendCommand(args),
     }),
-    windowMs: 1 * 60 * 1000, // Ventana de 1 minuto
-    max: 20, // Límite de 20 peticiones por minuto por IP (ideal para las pruebas de k6)
+    windowMs: 1 * 60 * 1000,
+    max: 20,
     standardHeaders: true,
     legacyHeaders: false,
     statusCode: 429,
-    message: { error: "Demasiadas peticiones. Límite excedido (429 Too Many Requests)." }
+    message: {
+      error: "Demasiadas peticiones. Límite excedido (429 Too Many Requests).",
+    },
   });
 
-  // Aplicar el limitador de velocidad a toda la API Gateway
   app.use(limiter);
   app.use(express.json());
 
@@ -79,10 +92,39 @@ async function startServer() {
     res.end(await register.metrics());
   });
 
-  app.get("/api", (req, res) => {
+  app.get("/api", (_req, res) => {
     res.json({ message: "Mensagem alterada" });
   });
 
+  // Consultar todos los eventos en Catalog
+  app.get("/events", async (_req, res) => {
+    try {
+      const catalogResponse = await fetch(`${catalogServiceUrl}/events`);
+      return await forwardJsonResponse(catalogResponse, res);
+    } catch (error) {
+      console.error("Erro ao contactar o serviço Catalog:", error.message);
+      return res.status(502).json({
+        error: "A API Gateway não conseguiu contactar o serviço Catalog.",
+      });
+    }
+  });
+
+  // Consultar detalle de un evento por ID en Catalog
+  app.get("/events/:id", async (req, res) => {
+    try {
+      const catalogResponse = await fetch(
+        `${catalogServiceUrl}/events/${encodeURIComponent(req.params.id)}`
+      );
+      return await forwardJsonResponse(catalogResponse, res);
+    } catch (error) {
+      console.error("Erro ao contactar o serviço Catalog:", error.message);
+      return res.status(502).json({
+        error: "A API Gateway não conseguiu contactar o serviço Catalog.",
+      });
+    }
+  });
+
+  // Crear encomenda en Order (que coordina el pago con Payment)
   app.post("/orders", async (req, res) => {
     try {
       const orderResponse = await fetch(`${orderServiceUrl}/orders`, {
@@ -91,14 +133,7 @@ async function startServer() {
         body: JSON.stringify(req.body),
       });
 
-      const responseBody = await orderResponse.text();
-      const contentType = orderResponse.headers.get("content-type");
-
-      if (contentType) {
-        res.set("content-type", contentType);
-      }
-
-      return res.status(orderResponse.status).send(responseBody);
+      return await forwardJsonResponse(orderResponse, res);
     } catch (error) {
       console.error("Erro ao contactar o serviço Order:", error.message);
       return res.status(502).json({
