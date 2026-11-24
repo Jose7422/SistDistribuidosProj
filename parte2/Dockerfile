@@ -5,9 +5,9 @@ WORKDIR /usr/src/app
 # --- ETAPA APP 1 ---
 FROM base AS main_api
 # Copia os ficheiros específicos da App 1
-COPY src/api-principal/package*.json ./
+COPY src/api_principal/package*.json ./
 RUN npm install --only=production
-COPY src/api-principal/ .
+COPY src/api_principal/ .
 EXPOSE 3000
 CMD ["node", "index.js"]
 
