@@ -1,0 +1,30 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - main-api.yaml
+  - catalog.yaml
+  - order.yaml
+  - notification.yaml
+  - rabbitmq.yaml
+  - redis.yaml
+  - payment.yaml
+  - prometheus.yaml
+  - grafana.yaml
+
+configMapGenerator:
+  - name: prometheus-config
+    files:
+      - prometheus.yml
+
+  - name: grafana-datasources
+    files:
+      - datasource.yaml=grafana-datasource.yaml
+
+  - name: grafana-dashboard-providers
+    files:
+      - provider.yaml=grafana-dashboard-provider.yaml
+
+  - name: grafana-dashboards
+    files:
+      - ticketmei.json=ticketmei-dashboard.json

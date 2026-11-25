@@ -1,0 +1,173 @@
+name: Build and publish changed services
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "src/api_principal/**"
+      - "src/catalog/**"
+      - "src/order/**"
+      - "src/notification/**"
+      - "src/payment/**"
+      - "Dockerfile"
+      - ".github/workflows/publish-images.yml"
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed services
+        id: changes
+        uses: dorny/paths-filter@v3
+        with:
+          base: ${{ github.event.before }}
+          filters: |
+            api:
+              - 'src/api_principal/**'
+            catalog:
+              - 'src/catalog/**'
+            order:
+              - 'src/order/**'
+            notification:
+              - 'src/notification/**'
+            payment:
+              - 'src/payment/**'
+            shared:
+              - 'Dockerfile'
+
+      - name: Login to GitHub Container Registry
+        if: steps.changes.outputs.api == 'true' || steps.changes.outputs.catalog == 'true' || steps.changes.outputs.order == 'true' || steps.changes.outputs.notification == 'true' || steps.changes.outputs.payment == 'true' || steps.changes.outputs.shared == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        if: steps.changes.outputs.api == 'true' || steps.changes.outputs.catalog == 'true' || steps.changes.outputs.order == 'true' || steps.changes.outputs.notification == 'true' || steps.changes.outputs.payment == 'true' || steps.changes.outputs.shared == 'true'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Prepare image base
+        id: names
+        shell: bash
+        run: |
+          REPOSITORY_LOWER="${GITHUB_REPOSITORY,,}"
+          echo "base=ghcr.io/${REPOSITORY_LOWER}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and publish API Gateway
+        if: steps.changes.outputs.api == 'true' || steps.changes.outputs.shared == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          target: main_api
+          push: true
+          tags: ${{ steps.names.outputs.base }}/main-api:${{ github.sha }}
+
+      - name: Build and publish Catalog
+        if: steps.changes.outputs.catalog == 'true' || steps.changes.outputs.shared == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          target: catalog
+          push: true
+          tags: ${{ steps.names.outputs.base }}/catalog:${{ github.sha }}
+
+      - name: Build and publish Order
+        if: steps.changes.outputs.order == 'true' || steps.changes.outputs.shared == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          target: order
+          push: true
+          tags: ${{ steps.names.outputs.base }}/order:${{ github.sha }}
+
+      - name: Build and publish Notification
+        if: steps.changes.outputs.notification == 'true' || steps.changes.outputs.shared == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          target: notification
+          push: true
+          tags: ${{ steps.names.outputs.base }}/notification:${{ github.sha }}
+
+      - name: Build and publish Payment
+        if: steps.changes.outputs.payment == 'true' || steps.changes.outputs.shared == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          target: payment
+          push: true
+          tags: ${{ steps.names.outputs.base }}/payment:${{ github.sha }}
+
+      - name: Update changed image tags in Kubernetes base
+        env:
+          IMAGE_BASE: ${{ steps.names.outputs.base }}
+          IMAGE_TAG: ${{ github.sha }}
+          API_CHANGED: ${{ steps.changes.outputs.api == 'true' || steps.changes.outputs.shared == 'true' }}
+          CATALOG_CHANGED: ${{ steps.changes.outputs.catalog == 'true' || steps.changes.outputs.shared == 'true' }}
+          ORDER_CHANGED: ${{ steps.changes.outputs.order == 'true' || steps.changes.outputs.shared == 'true' }}
+          NOTIFICATION_CHANGED: ${{ steps.changes.outputs.notification == 'true' || steps.changes.outputs.shared == 'true' }}
+          PAYMENT_CHANGED: ${{ steps.changes.outputs.payment == 'true' || steps.changes.outputs.shared == 'true' }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          image_base = os.environ["IMAGE_BASE"]
+          image_tag = os.environ["IMAGE_TAG"]
+
+          updates = [
+              ("API_CHANGED", "k8s/base/main-api.yaml", "main-api"),
+              ("CATALOG_CHANGED", "k8s/base/catalog.yaml", "catalog"),
+              ("ORDER_CHANGED", "k8s/base/order.yaml", "order"),
+              ("NOTIFICATION_CHANGED", "k8s/base/notification.yaml", "notification"),
+              ("PAYMENT_CHANGED", "k8s/base/payment.yaml", "payment"),
+          ]
+
+          for flag, filename, image_name in updates:
+              if os.environ[flag].lower() != "true":
+                  continue
+
+              path = Path(filename)
+              text = path.read_text(encoding="utf-8")
+              new_image = f"{image_base}/{image_name}:{image_tag}"
+
+              updated_text, count = re.subn(
+                  r"(?m)^([ \t]*image:[ \t]*).+$",
+                  lambda match: match.group(1) + new_image,
+                  text,
+                  count=1,
+              )
+
+              if count != 1:
+                  raise SystemExit(
+                      f"Expected exactly one image field in {filename}"
+                  )
+
+              path.write_text(updated_text, encoding="utf-8")
+              print(f"Updated {filename} to {new_image}")
+          PY
+
+      - name: Commit updated Kubernetes image tags
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: "chore: update Kubernetes image tags"
+          file_pattern: "k8s/base/*.yaml"
