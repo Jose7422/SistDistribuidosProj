@@ -7,6 +7,8 @@ app.use(express.json());
 
 const port = Number(process.env.PORT ?? 3040);
 
+const paymentResultsByOrder = new Map();
+
 const faultConfiguration = {
   errorRate: 0,
   latencyMs: 0,

@@ -82,10 +82,13 @@ services:
       PORT: 3020
       RABBITMQ_URL: amqp://order_user:order_password@rabbitmq:5672
       PAYMENT_SERVICE_URL: http://payment:3040
+      INVENTORY_SERVICE_URL: http://inventory:3050
     depends_on:
       rabbitmq:
         condition: service_healthy
       payment:
+        condition: service_started
+      inventory:
         condition: service_started
     restart: always
     
@@ -128,6 +131,18 @@ services:
       retries: 20
       start_period: 5s
     restart: always
+
+  inventory:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: inventory
+    ports:
+      - "3050:3050"
+    environment:
+      NODE_ENV: production
+      PORT: 3050
+    restart: always  
   
   redis:
     image: redis:6-alpine

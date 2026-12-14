@@ -11,6 +11,7 @@ resources:
   - payment.yaml
   - prometheus.yaml
   - grafana.yaml
+  - inventory.yaml
 
 configMapGenerator:
   - name: prometheus-config

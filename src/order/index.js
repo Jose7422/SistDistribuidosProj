@@ -25,6 +25,10 @@ const paymentServiceUrl =
   process.env.PAYMENT_SERVICE_URL ??
   "http://payment:3040";
 
+const inventoryServiceUrl =
+  process.env.INVENTORY_SERVICE_URL ??
+  "http://inventory:3050";
+
 const ordersInitiatedTotal = new client.Counter({
   name: "orders_initiated_total",
   help: "Total de encomendas iniciadas, por estado",
@@ -48,6 +52,39 @@ const paymentClientRequests = new client.Counter({
   name: "payment_client_requests_total",
   help: "Pedidos HTTP enviados pelo Order ao Payment",
   labelNames: ["status"],
+  registers: [register],
+});
+
+const sagaTransactionsInitiatedTotal = new client.Counter({
+  name: "saga_transactions_initiated_total",
+  help: "Total de Sagas de checkout iniciadas",
+  registers: [register],
+});
+
+const sagaTransactionsSuccessTotal = new client.Counter({
+  name: "saga_transactions_success_total",
+  help: "Total de Sagas de checkout concluídas com sucesso",
+  registers: [register],
+});
+
+const sagaTransactionsAbortedTotal = new client.Counter({
+  name: "saga_transactions_aborted_total",
+  help: "Total de Sagas de checkout abortadas",
+  registers: [register],
+});
+
+const sagaCompensationsExecutedTotal = new client.Counter({
+  name: "saga_compensations_executed_total",
+  help: "Total de ações de compensação executadas",
+  labelNames: ["outcome"],
+  registers: [register],
+});
+
+const sagaDuration = new client.Histogram({
+  name: "saga_duration_seconds",
+  help: "Duração total das Sagas de checkout",
+  labelNames: ["result"],
+  buckets: [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30],
   registers: [register],
 });
 
@@ -133,6 +170,50 @@ async function callPaymentOnce(order) {
 
   error.status = response.status;
   throw error;
+}
+
+async function callInventory(path, body) {
+  const response = await fetch(`${inventoryServiceUrl}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(3000),
+  });
+
+  const text = await response.text();
+  let responseBody = {};
+
+  try {
+    responseBody = JSON.parse(text);
+  } catch {
+    responseBody = { message: text };
+  }
+
+  if (!response.ok) {
+    const error = new Error(
+      responseBody.error ?? `Inventory devolveu HTTP ${response.status}`
+    );
+    error.status = response.status;
+    throw error;
+  }
+
+  return responseBody;
+}
+
+async function releaseInventory(order) {
+  try {
+    await callInventory("/inventory/release", {
+      event_id: order.event_id,
+      order_id: order.id,
+    });
+
+    sagaCompensationsExecutedTotal.labels({ outcome: "success" }).inc();
+    return true;
+  } catch (error) {
+    sagaCompensationsExecutedTotal.labels({ outcome: "failed" }).inc();
+    console.error("Falha na compensação Inventory:", error.message);
+    return false;
+  }
 }
 
 const paymentBreaker = new CircuitBreaker(callPaymentOnce, {
@@ -229,14 +310,18 @@ app.post("/orders", async (req, res) => {
 
   const validCustomer =
     typeof customer_id === "string" && customer_id.trim() !== "";
+
   const validEvent =
     typeof event_id === "string" && event_id.trim() !== "";
+
   const validQuantity =
-    Number.isInteger(quantity) && quantity > 0;
+    Number.isInteger(quantity) && quantity > 0 && quantity <= 4;
+
   const validAmount =
     typeof total_amount === "number" &&
     Number.isFinite(total_amount) &&
     total_amount >= 0;
+
   const validEmail =
     typeof email === "string" && email.includes("@");
 
@@ -263,6 +348,36 @@ app.post("/orders", async (req, res) => {
     status: "PENDING",
     email,
   };
+
+  const endSagaTimer = sagaDuration.startTimer();
+  sagaTransactionsInitiatedTotal.inc();
+
+  let reservationResult;
+
+  try {
+    reservationResult = await callInventory("/inventory/reserve", {
+      event_id: order.event_id,
+      order_id: order.id,
+      quantity: order.quantity,
+    });
+  } catch (error) {
+    order.status = "FAILED";
+    order.failure_reason = "INVENTORY_RESERVATION_FAILED";
+    orders.set(order.id, order);
+
+    sagaTransactionsAbortedTotal.inc();
+    ordersInitiatedTotal.labels({ status: "FAILED" }).inc();
+    endSagaTimer({ result: "aborted" });
+
+    const statusCode = error.status === 409 ? 409 : 503;
+    return res.status(statusCode).json({
+      id: order.id,
+      status: order.status,
+      error: error.message,
+    });
+  }
+
+  order.inventory_reservation = reservationResult;
 
   let paymentResult;
 

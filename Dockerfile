@@ -43,3 +43,11 @@ RUN npm install --only=production
 COPY src/payment/ ./
 EXPOSE 3040
 CMD ["node", "index.js"]
+
+# --- Etapa Inventory ---
+FROM base AS inventory
+COPY src/inventory/package*.json ./
+RUN npm install --only=production
+COPY src/inventory/ ./
+EXPOSE 3050
+CMD ["node", "index.js"]

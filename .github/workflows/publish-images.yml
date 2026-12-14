@@ -10,6 +10,7 @@ on:
       - "src/order/**"
       - "src/notification/**"
       - "src/payment/**"
+      - "src/inventory/**"
       - "Dockerfile"
       - ".github/workflows/publish-images.yml"
 
@@ -43,11 +44,13 @@ jobs:
               - 'src/notification/**'
             payment:
               - 'src/payment/**'
+            inventory:
+              - 'src/inventory/**'
             shared:
               - 'Dockerfile'
 
       - name: Login to GitHub Container Registry
-        if: steps.changes.outputs.api == 'true' || steps.changes.outputs.catalog == 'true' || steps.changes.outputs.order == 'true' || steps.changes.outputs.notification == 'true' || steps.changes.outputs.payment == 'true' || steps.changes.outputs.shared == 'true'
+        if: steps.changes.outputs.api == 'true' || steps.changes.outputs.catalog == 'true' || steps.changes.outputs.order == 'true' || steps.changes.outputs.notification == 'true' || steps.changes.outputs.payment == 'true' || steps.changes.outputs.inventory == 'true' || steps.changes.outputs.shared == 'true'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -55,7 +58,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
-        if: steps.changes.outputs.api == 'true' || steps.changes.outputs.catalog == 'true' || steps.changes.outputs.order == 'true' || steps.changes.outputs.notification == 'true' || steps.changes.outputs.payment == 'true' || steps.changes.outputs.shared == 'true'
+        if: steps.changes.outputs.api == 'true' || steps.changes.outputs.catalog == 'true' || steps.changes.outputs.order == 'true' || steps.changes.outputs.notification == 'true' || steps.changes.outputs.payment == 'true' || steps.changes.outputs.inventory == 'true' || steps.changes.outputs.shared == 'true'
         uses: docker/setup-buildx-action@v3
 
       - name: Prepare image base
@@ -115,6 +118,16 @@ jobs:
           push: true
           tags: ${{ steps.names.outputs.base }}/payment:${{ github.sha }}
 
+      - name: Build and publish Inventory
+        if: steps.changes.outputs.inventory == 'true' || steps.changes.outputs.shared == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          target: inventory
+          push: true
+          tags: ${{ steps.names.outputs.base }}/inventory:${{ github.sha }}
+
       - name: Update changed image tags in Kubernetes base
         env:
           IMAGE_BASE: ${{ steps.names.outputs.base }}
@@ -124,6 +137,7 @@ jobs:
           ORDER_CHANGED: ${{ steps.changes.outputs.order == 'true' || steps.changes.outputs.shared == 'true' }}
           NOTIFICATION_CHANGED: ${{ steps.changes.outputs.notification == 'true' || steps.changes.outputs.shared == 'true' }}
           PAYMENT_CHANGED: ${{ steps.changes.outputs.payment == 'true' || steps.changes.outputs.shared == 'true' }}
+          INVENTORY_CHANGED: ${{ steps.changes.outputs.inventory == 'true' || steps.changes.outputs.shared == 'true' }}
         shell: bash
         run: |
           python3 - <<'PY'
@@ -140,6 +154,7 @@ jobs:
               ("ORDER_CHANGED", "k8s/base/order.yaml", "order"),
               ("NOTIFICATION_CHANGED", "k8s/base/notification.yaml", "notification"),
               ("PAYMENT_CHANGED", "k8s/base/payment.yaml", "payment"),
+              ("INVENTORY_CHANGED", "k8s/base/inventory.yaml", "inventory"),
           ]
 
           for flag, filename, image_name in updates:
