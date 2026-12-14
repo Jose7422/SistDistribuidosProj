@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: inventory
-          image: ghcr.io/jose7422/sistdistribuidosproj/inventory:latest
+          image: ghcr.io/jose7422/sistdistribuidosproj/inventory:85037e523fb3914bfbf7fcc5060b791c25ed3c56
           imagePullPolicy: Always
           ports:
             - name: http
