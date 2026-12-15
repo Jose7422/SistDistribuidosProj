@@ -90,7 +90,6 @@ const sagaDuration = new client.Histogram({
 
 circuitBreakerState.set(0);
 
-
 // Mantém um canal RabbitMQ e tenta voltar a ligar
 // na próxima encomenda se a ligação for perdida.
 let rabbitChannel;
@@ -386,10 +385,18 @@ app.post("/orders", async (req, res) => {
     order.status = "CONFIRMED";
     order.payment = paymentResult;
   } catch (error) {
-    order.status = "FAILED";
+    await releaseInventory(order);
 
+    order.status = "FAILED";
+    order.failure_reason =
+      error.message === "Payment system unavailable, try again later"
+        ? "PAYMENT_CIRCUIT_OPEN"
+        : "PAYMENT_FAILED";
     orders.set(order.id, order);
+
+    sagaTransactionsAbortedTotal.inc();
     ordersInitiatedTotal.labels({ status: "FAILED" }).inc();
+    endSagaTimer({ result: "aborted" });
 
     if (
       error.message ===
@@ -404,6 +411,7 @@ app.post("/orders", async (req, res) => {
       error: "Payment processing failed",
     });
   }
+
   const message = {
     type: "OrderCreated",
     order_id: order.id,
@@ -423,14 +431,15 @@ app.post("/orders", async (req, res) => {
     channel.sendToQueue(
       queueName,
       Buffer.from(JSON.stringify(message)),
-      { persistent: true },
+      { persistent: true }
     );
 
-    // Confirma que RabbitMQ recebeu a mensagem antes de responder 202.
     await channel.waitForConfirms();
 
     orders.set(order.id, order);
+    sagaTransactionsSuccessTotal.inc();
     ordersInitiatedTotal.labels({ status: "CONFIRMED" }).inc();
+    endSagaTimer({ result: "success" });
 
     return res.status(201).json({
       id: order.id,
@@ -440,7 +449,15 @@ app.post("/orders", async (req, res) => {
   } catch (error) {
     console.error("Não foi possível publicar a encomenda:", error.message);
 
+    await releaseInventory(order);
+
+    order.status = "FAILED";
+    order.failure_reason = "RABBITMQ_PUBLISH_FAILED";
+    orders.set(order.id, order);
+
+    sagaTransactionsAbortedTotal.inc();
     ordersInitiatedTotal.labels({ status: "FAILED" }).inc();
+    endSagaTimer({ result: "aborted" });
 
     return res.status(503).json({
       error: "O serviço de encomendas não conseguiu contactar RabbitMQ.",
