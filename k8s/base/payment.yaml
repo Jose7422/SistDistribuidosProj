@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: payment
-          image: ghcr.io/jose7422/sistdistribuidosproj/payment:85037e523fb3914bfbf7fcc5060b791c25ed3c56
+          image: ghcr.io/jose7422/sistdistribuidosproj/payment:3d349c780b156cacd11bdac4b5702144ed7c7e19
           imagePullPolicy: Always
           ports:
             - containerPort: 3040
