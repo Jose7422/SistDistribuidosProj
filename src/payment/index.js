@@ -9,6 +9,9 @@ const port = Number(process.env.PORT ?? 3040);
 
 const paymentResultsByOrder = new Map();
 
+// Configuração de falhas em memória, usada apenas para demonstração.
+// O endpoint configure-faults permite exercitar timeout e HTTP 500
+// sem depender de um fornecedor de pagamentos real.
 const faultConfiguration = {
   errorRate: 0,
   latencyMs: 0,

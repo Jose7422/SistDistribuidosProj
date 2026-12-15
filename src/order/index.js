@@ -297,7 +297,8 @@ app.get("/metrics", async (_req, res) => {
   res.end(await register.metrics());
 });
 
-// Criar uma encomenda.
+// Order é o orquestrador da Saga: reserva stock, tenta o pagamento e
+// só confirma a encomenda depois de todos os passos anteriores terem sucesso.
 app.post("/orders", async (req, res) => {
   const {
     customer_id,
@@ -313,7 +314,7 @@ app.post("/orders", async (req, res) => {
   const validEvent =
     typeof event_id === "string" && event_id.trim() !== "";
 
-  const validQuantity =
+  const validQuantity =   // O limite por compra evita que um único pedido consuma uma parte excessiva do stock.
     Number.isInteger(quantity) && quantity > 0 && quantity <= 4;
 
   const validAmount =
@@ -348,10 +349,16 @@ app.post("/orders", async (req, res) => {
     email,
   };
 
+  // Uma Saga conta como iniciada depois da validação do pedido.
+  // O timer termina num dos ramos finais: sucesso, aborto ou compensação.
   const endSagaTimer = sagaDuration.startTimer();
   sagaTransactionsInitiatedTotal.inc();
 
   let reservationResult;
+
+  // Passo 1 da Saga: reservar stock antes de cobrar o cliente.
+  // Se Inventory recusar por falta de bilhetes, não chamamos Payment
+  // e não fazemos release, porque nenhuma reserva foi criada.
 
   try {
     reservationResult = await callInventory("/inventory/reserve", {
@@ -360,6 +367,8 @@ app.post("/orders", async (req, res) => {
       quantity: order.quantity,
     });
   } catch (error) {
+    // A Saga termina aqui: a reserva falhou, por isso não houve cobrança
+    // nem existe stock reservado para devolver.
     order.status = "FAILED";
     order.failure_reason = "INVENTORY_RESERVATION_FAILED";
     orders.set(order.id, order);
@@ -379,12 +388,17 @@ app.post("/orders", async (req, res) => {
   order.inventory_reservation = reservationResult;
 
   let paymentResult;
+  
+  // Passo 2 da Saga: Payment é chamado de forma síncrona.
+  // O retry e o Circuit Breaker estão dentro de callPaymentWithRetry.
 
   try {
     paymentResult = await callPaymentWithRetry(order);
     order.status = "CONFIRMED";
     order.payment = paymentResult;
   } catch (error) {
+    // A reserva já foi feita, mas o pagamento falhou.
+    // Executamos a compensação da Saga para devolver os bilhetes ao stock.
     await releaseInventory(order);
 
     order.status = "FAILED";
@@ -411,6 +425,9 @@ app.post("/orders", async (req, res) => {
       error: "Payment processing failed",
     });
   }
+
+  // Só notificamos os consumidores depois de Payment responder com sucesso.
+  // RabbitMQ desacopla a confirmação da encomenda do processamento do email.
 
   const message = {
     type: "OrderCreated",
