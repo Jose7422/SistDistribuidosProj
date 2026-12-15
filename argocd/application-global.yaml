@@ -1,17 +1,17 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: ticketmei-global
+  name: ticketmei-global-grupo10
   namespace: argocd
 spec:
-  project: default
+  project: grupo10
   source:
     repoURL: https://github.com/Jose7422/SistDistribuidosProj
     targetRevision: main
     path: k8s/overlays/global
   destination:
     server: https://kubernetes.default.svc
-    namespace: default
+    namespace: grupo10
   syncPolicy:
     automated:
       prune: false
