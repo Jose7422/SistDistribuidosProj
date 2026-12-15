@@ -39,10 +39,10 @@ patches:
         path: /spec/template/spec/containers/0/resources
         value:
           requests:
-            cpu: 25m
+            cpu: 20m
             memory: 64Mi
           limits:
-            cpu: 200m
+            cpu: 120m
             memory: 256Mi
       - op: add
         path: /spec/strategy
