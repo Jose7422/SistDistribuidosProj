@@ -12,6 +12,17 @@ spec:
         runAsUser: 999
         runAsGroup: 999
         fsGroup: 999
+      initContainers:
+        - name: fix-erlang-cookie
+          image: busybox:1.36
+          command: ["sh", "-c", "rm -f /var/lib/rabbitmq/.erlang.cookie"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: rabbitmq-data
+              mountPath: /var/lib/rabbitmq
       containers:
         - name: rabbitmq
           volumeMounts:
