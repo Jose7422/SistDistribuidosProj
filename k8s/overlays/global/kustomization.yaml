@@ -52,7 +52,7 @@ patches:
             maxSurge: 0
             maxUnavailable: 1
   - target:
-      kind: Deployment            # your app deployment
+      kind: Deployment            
     patch: |-
       apiVersion: apps/v1
       kind: Deployment
