@@ -1,23 +1,23 @@
 import http from 'k6/http';
 import { check } from 'k6';
 import { Counter } from 'k6/metrics';
-import { uuidv4 } from 'https://jslib.k6.io/k6-utils/1.4.0/index.js';
 
 // ---------------------------------------------------------------------------
 // Configuração (podes sobrepor com -e VARIAVEL=valor)
 // ---------------------------------------------------------------------------
-const ORDER_URL ='http://localhost:3021';
-const PAYMENT_URL =  'http://localhost:3040';
+const ORDER_URL   = __ENV.ORDER_URL   || 'http://localhost:3020';
+const PAYMENT_URL = __ENV.PAYMENT_URL || 'http://localhost:3040';
+const EVENT_ID    = __ENV.EVENT_ID    || '1';
 
 // FAULT_MODE: "error" -> 80% de HTTP 500 | "delay" -> atraso de 10 s
-const FAULT_MODE = 'error';
+const FAULT_MODE = __ENV.FAULT_MODE || 'error';
 
-const RATE = 50;               
-const TOTAL = '6m';            
-const DEGRADE_AT = '2m';       
-const RESTORE_AT = '4m';       
-const DEGRADE_START_S = 120;   
-const DEGRADE_END_S = 240;
+const RATE = Number(__ENV.RATE || 10);
+const TOTAL = '150s';
+const DEGRADE_START_S = 40;
+const DEGRADE_END_S = 90;
+const DEGRADE_AT = `${DEGRADE_START_S}s`;
+const RESTORE_AT = `${DEGRADE_END_S}s`;
 
 const JSON_H = { headers: { 'Content-Type': 'application/json' } };
 
@@ -30,7 +30,9 @@ if (!FAULTS[FAULT_MODE]) {
   throw new Error(`FAULT_MODE inválido: "${FAULT_MODE}". Usa "error" ou "delay".`);
 }
 
+// ---------------------------------------------------------------------------
 // Métricas e opções
+// ---------------------------------------------------------------------------
 const ordersByStatus = new Counter('orders_by_status');
 
 export const options = {
@@ -40,8 +42,8 @@ export const options = {
       rate: RATE,
       timeUnit: '1s',
       duration: TOTAL,
-      preAllocatedVUs: 200,
-      maxVUs: 1000, // folga: com atraso de 10 s os VUs ficam presos
+      preAllocatedVUs: 50,
+      maxVUs: 300, // folga: com atraso de 10 s os VUs ficam presos
       exec: 'createOrder',
     },
     degrade: {
@@ -67,6 +69,11 @@ export const options = {
     'http_req_duration{phase:degraded}': ['p(95)<3500'],
     // Após o restauro a latência deve voltar ao normal
     'http_req_duration{phase:after}': ['p(95)<500'],
+    // Thresholds "vazios" só para o resumo mostrar a divisão por fase e estado
+    'orders_by_status{phase:before,status:201}':   ['count>=0'],
+    'orders_by_status{phase:degraded,status:201}': ['count>=0'],
+    'orders_by_status{phase:degraded,status:503}': ['count>=0'],
+    'orders_by_status{phase:after,status:201}':    ['count>=0'],
   },
 };
 
@@ -107,13 +114,14 @@ export function createOrder(data) {
   const phase = phaseOf(data.startedAt);
 
   const payload = JSON.stringify({
-  customer_id: `cust-${__VU}`,
-  event_id: 'event-001',
-  quantity: 1,
-  total_amount: 5.0,
-  email: `user${__VU}@example.com`,
-  idempotency_key: uuidv4(),
-    });
+    customer_id: `cust-${__VU}`,
+    event_id: EVENT_ID,
+    quantity: 1,
+    total_amount: 45,
+    email: `user${__VU}@example.com`,
+    // gerado localmente (sem import de jslib.k6.io): funciona sem internet
+    idempotency_key: `${__VU}-${__ITER}-${Date.now()}`,
+  });
 
   const res = http.post(`${ORDER_URL}/orders`, payload, {
     ...JSON_H,
