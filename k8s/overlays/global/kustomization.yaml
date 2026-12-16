@@ -51,35 +51,7 @@ patches:
           rollingUpdate:
             maxSurge: 0
             maxUnavailable: 1
-  - target:
-      kind: Deployment            
-    patch: |-
-      apiVersion: apps/v1
-      kind: Deployment
-      metadata:
-        name: my-app
-      spec:
-        template:
-          spec:
-            containers:
-              - name: my-app    # must match the container name in base
-                env:
-                  - name: RABBITMQ_HOST
-                    value: "rabbitmq.rabbitmq-system.svc.cluster.local"
-                  - name: RABBITMQ_VHOST
-                    value: "/grupo05"
-                  - name: RABBITMQ_USER
-                    value: null
-                    valueFrom:
-                      secretKeyRef:
-                        name: grupo05-user-user-credentials
-                        key: username
-                  - name: RABBITMQ_PASSWORD
-                    value: null
-                    valueFrom:
-                      secretKeyRef:
-                        name: grupo05-user-user-credentials
-                        key: password
+            
 
   # Storage + user IDs for the stateful services
   - path: patch-rabbitmq-storage.yaml
