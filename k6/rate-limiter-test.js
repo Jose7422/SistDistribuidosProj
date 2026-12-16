@@ -12,7 +12,7 @@ export const options = {
   },
 };
 
-const BASE_URL = 'http://localhost:3000';
+const BASE_URL = 'http://localhost:300080';
 
 export default function () {
   const res = http.get(`${BASE_URL}/api`);
